@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>名冊查詢（本機版）</title>
+  <style>
+    :root { --bd:#ddd; --bg:#f7f7f7; }
+    body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans TC",Arial,sans-serif;margin:20px;line-height:1.5}
+    h2{margin:0 0 12px 0}
+    .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+    select,input{font-size:16px;padding:10px;min-width:260px}
+    button{font-size:16px;padding:10px 14px;cursor:pointer}
+    .hint{color:#555;font-size:14px;margin-top:6px}
+    .muted{color:#777}
+    .card{border:1px solid var(--bd);border-radius:10px;padding:14px;margin-top:14px}
+    table{border-collapse:collapse;width:100%;margin-top:14px}
+    th,td{border:1px solid var(--bd);padding:8px;vertical-align:top}
+    th{background:var(--bg);text-align:left}
+    .pill{display:inline-block;padding:2px 8px;border:1px solid var(--bd);border-radius:999px;margin-right:6px;font-size:12px}
+    .warn{color:#8a4b00;border-color:#f2d3a7;background:#fff7ea}
+    .ok{color:#1f6f3a;border-color:#bfe3c9;background:#f2fbf5}
+    a{color:inherit}
+  </style>
+</head>
+<body>
+
+  <!-- 首頁：選擇社區/表格 -->
+  <section id="home">
+    <h2>名冊系統</h2>
+    <div class="card">
+      <div class="row">
+        <label for="community" class="muted">選擇表格：</label>
+        <select id="community">
+          <option value="" selected disabled>請選擇…</option>
+          <option value="ipark">華固 i Park</option>
+        </select>
+        <button onclick="openTable()">進入</button>
+      </div>
+      <div class="hint muted">
+        提醒：此檔案為本機 HTML（離線可用）。若你未來要放到 GitHub Pages，我也可以幫你改成可上線版本。
+      </div>
+    </div>
+  </section>
+
+  <!-- 表格頁 -->
+  <section id="tableView" style="display:none;">
+    <div class="row" style="justify-content:space-between;">
+      <h2 id="tableTitle">表格</h2>
+      <div class="row">
+        <button onclick="goHome()">返回</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <input id="q" placeholder="輸入：門牌/姓名/電話（支援部分關鍵字）" />
+        <button onclick="runSearch()">查詢</button>
+        <button onclick="resetAll()">清除</button>
+      </div>
+      <div class="hint">
+        你可以先用這個版型查看資料；之後若要「上傳 Excel 自動匯入」，我也能幫你改。
+      </div>
+    </div>
+
+    <div id="count" class="hint muted"></div>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width:90px;">門牌</th>
+          <th>區分所有權人</th>
+          <th>緊急聯絡人</th>
+          <th>承租戶</th>
+          <th>承租戶緊急聯絡人</th>
+        </tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+
+    <div class="hint muted" style="margin-top:10px;">
+      要新增/修改資料：打開本檔案，用文字編輯器搜尋 <span class="pill">records</span> 就能改內容。
+    </div>
+  </section>
+
+<script>
+// 你之後只要在這裡新增更多社區即可
+const db = {
+  ipark: {
+    title: "華固 i Park（華固i Park）",
+    // 目前先放「示範資料」：你只要把內容改成你的完整名冊即可
+    // 欄位：unit(門牌), owner(所有權人), ownerEmergency(緊急聯絡人陣列), tenant(承租戶), tenantEmergency(承租戶緊急聯絡人陣列)
+    records: [
+      {
+        unit: "14F-00",
+        owner: { name: "（待補）", phone: "（待補）", note: "照片辨識建議你核對後補上" },
+        ownerEmergency: [],
+        tenant: { name: "（待補）", phone: "（待補）" },
+        tenantEmergency: []
+      },
+      {
+        unit: "14F-01",
+        owner: { name: "（待補）", phone: "（待補）" },
+        ownerEmergency: [],
+        tenant: { name: "（待補）", phone: "（待補）" },
+        tenantEmergency: []
+      },
+      {
+        unit: "14F-02",
+        owner: { name: "（待補）", phone: "（待補）" },
+        ownerEmergency: [],
+        tenant: { name: "（待補）", phone: "（待補）" },
+        tenantEmergency: []
+      }
+    ]
+  }
+};
+
+let currentKey = null;
+let currentRecords = [];
+
+function openTable(){
+  const sel = document.getElementById('community').value;
+  if(!sel) return;
+  currentKey = sel;
+  const meta = db[sel];
+  document.getElementById('tableTitle').textContent = meta.title;
+  currentRecords = meta.records.slice();
+
+  document.getElementById('home').style.display = 'none';
+  document.getElementById('tableView').style.display = 'block';
+
+  render(currentRecords);
+  document.getElementById('q').value = '';
+  updateCount(currentRecords.length, meta.records.length);
+}
+
+function goHome(){
+  document.getElementById('tableView').style.display = 'none';
+  document.getElementById('home').style.display = 'block';
+  document.getElementById('community').value = "";
+}
+
+function resetAll(){
+  document.getElementById('q').value = '';
+  if(!currentKey) return;
+  const meta = db[currentKey];
+  currentRecords = meta.records.slice();
+  render(currentRecords);
+  updateCount(currentRecords.length, meta.records.length);
+}
+
+function runSearch(){
+  if(!currentKey) return;
+  const meta = db[currentKey];
+  const q = (document.getElementById('q').value || '').trim();
+  if(!q){
+    currentRecords = meta.records.slice();
+    render(currentRecords);
+    updateCount(currentRecords.length, meta.records.length);
+    return;
+  }
+
+  const needle = q.toLowerCase();
+  const filtered = meta.records.filter(r => {
+    const blobs = [];
+    blobs.push(r.unit || '');
+
+    if(r.owner){
+      blobs.push(r.owner.name || '');
+      blobs.push(r.owner.phone || '');
+      blobs.push(r.owner.note || '');
+    }
+    (r.ownerEmergency || []).forEach(x => { blobs.push(x.name||''); blobs.push(x.phone||''); });
+
+    if(r.tenant){
+      blobs.push(r.tenant.name || '');
+      blobs.push(r.tenant.phone || '');
+      blobs.push(r.tenant.note || '');
+    }
+    (r.tenantEmergency || []).forEach(x => { blobs.push(x.name||''); blobs.push(x.phone||''); });
+
+    return blobs.join(' ').toLowerCase().includes(needle);
+  });
+
+  currentRecords = filtered;
+  render(currentRecords);
+  updateCount(filtered.length, meta.records.length);
+}
+
+function fmtPerson(p){
+  if(!p) return '<span class="muted">—</span>';
+  const name = escapeHtml(p.name || '—');
+  const phone = escapeHtml(p.phone || '');
+  const note = escapeHtml(p.note || '');
+  let html = `<div><strong>${name}</strong></div>`;
+  if(phone) html += `<div>${phone}</div>`;
+  if(note) html += `<div class="muted">${note} <span class="pill warn">待確認</span></div>`;
+  return html;
+}
+
+function fmtList(arr){
+  if(!arr || arr.length === 0) return '<span class="muted">—</span>';
+  return arr.map(x => {
+    const name = escapeHtml(x.name || '—');
+    const phone = escapeHtml(x.phone || '');
+    return `<div style="margin-bottom:6px;"><strong>${name}</strong>${phone ? `<div>${phone}</div>`:''}</div>`;
+  }).join('');
+}
+
+function render(rows){
+  const tbody = document.getElementById('tbody');
+  tbody.innerHTML = rows.map(r => `
+    <tr>
+      <td><strong>${escapeHtml(r.unit || '')}</strong></td>
+      <td>${fmtPerson(r.owner)}</td>
+      <td>${fmtList(r.ownerEmergency)}</td>
+      <td>${fmtPerson(r.tenant)}</td>
+      <td>${fmtList(r.tenantEmergency)}</td>
+    </tr>
+  `).join('');
+}
+
+function updateCount(shown, total){
+  document.getElementById('count').textContent = `顯示筆數：${shown} / ${total}`;
+}
+
+function escapeHtml(s){
+  return String(s)
+    .replaceAll('&','&amp;')
+    .replaceAll('<','&lt;')
+    .replaceAll('>','&gt;')
+    .replaceAll('"','&quot;')
+    .replaceAll("'","&#039;");
+}
+</script>
+</body>
+</html>
